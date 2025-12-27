@@ -1,0 +1,49 @@
+{
+  "name": "relay-guide",
+  "version": "1.0.0",
+  "description": "A comprehensive tutorial series for Relay GraphQL client with Next.js App Router and MDX",
+  "scripts": {
+    "dev": "next dev",
+    "build": "npm run relay && next build",
+    "start": "next start",
+    "lint": "next lint",
+    "relay": "relay-compiler",
+    "relay:watch": "relay-compiler --watch"
+  },
+  "keywords": [
+    "relay",
+    "graphql",
+    "nextjs",
+    "tutorial",
+    "mdx"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@mdx-js/loader": "^3.1.1",
+    "@mdx-js/react": "^3.1.1",
+    "@next/mdx": "^16.1.1",
+    "@types/mdx": "^2.0.13",
+    "graphql": "^16.12.0",
+    "next": "^16.1.1",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "react-relay": "^20.1.1",
+    "relay-runtime": "^20.1.1"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.3",
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/node": "^25.0.3",
+    "@types/react": "^19.2.7",
+    "@types/react-relay": "^18.2.1",
+    "autoprefixer": "^10.4.23",
+    "babel-plugin-relay": "^20.1.1",
+    "eslint": "^9.39.2",
+    "eslint-config-next": "^16.1.1",
+    "postcss": "^8.5.6",
+    "relay-compiler": "^20.1.1",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.9.3"
+  }
+}
