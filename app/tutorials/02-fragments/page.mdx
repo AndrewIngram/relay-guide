@@ -1,0 +1,157 @@
+# Understanding Fragments
+
+Fragments are the building blocks of data fetching in Relay. They allow components to declare their data dependencies in a composable, maintainable way.
+
+## What are Fragments?
+
+A fragment is a reusable piece of GraphQL that describes the data requirements for a component. Fragments enable:
+
+- **Data Masking**: Components only access data they explicitly request
+- **Colocation**: Data requirements live with the component code
+- **Composability**: Fragments can include other fragments
+
+## Creating a Fragment
+
+Here's how to define a fragment in a React component:
+
+```typescript
+import { graphql, useFragment } from 'react-relay'
+import type { UserProfile_user$key } from './__generated__/UserProfile_user.graphql'
+
+interface Props {
+  user: UserProfile_user$key
+}
+
+export default function UserProfile({ user }: Props) {
+  const data = useFragment(
+    graphql`
+      fragment UserProfile_user on User {
+        id
+        name
+        email
+        createdAt
+      }
+    `,
+    user
+  )
+
+  return (
+    <div className="border rounded-lg p-4">
+      <h2 className="text-2xl font-bold">{data.name}</h2>
+      <p className="text-gray-600">{data.email}</p>
+      <p className="text-sm text-gray-500">
+        Joined: {new Date(data.createdAt).toLocaleDateString()}
+      </p>
+    </div>
+  )
+}
+```
+
+## Fragment Composition
+
+Fragments can be composed together, allowing you to build complex UIs from simple components:
+
+```typescript
+import { graphql, useFragment } from 'react-relay'
+import UserProfile from './UserProfile'
+import type { UserCard_user$key } from './__generated__/UserCard_user.graphql'
+
+interface Props {
+  user: UserCard_user$key
+}
+
+export default function UserCard({ user }: Props) {
+  const data = useFragment(
+    graphql`
+      fragment UserCard_user on User {
+        ...UserProfile_user
+        posts {
+          id
+          title
+        }
+      }
+    `,
+    user
+  )
+
+  return (
+    <div>
+      <UserProfile user={data} />
+      <div className="mt-4">
+        <h3 className="font-semibold">Recent Posts</h3>
+        <ul>
+          {data.posts.map(post => (
+            <li key={post.id}>{post.title}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
+```
+
+## Data Masking
+
+One of Relay's most powerful features is data masking. A component can only access the data it explicitly requests in its fragment:
+
+```typescript
+// This component can ONLY access name and email
+// Even if the parent query fetches more fields
+function UserName({ user }) {
+  const data = useFragment(
+    graphql`
+      fragment UserName_user on User {
+        name
+        email
+      }
+    `,
+    user
+  )
+  
+  // ✅ Works
+  return <span>{data.name}</span>
+  
+  // ❌ Won't work - createdAt not in fragment
+  // return <span>{data.createdAt}</span>
+}
+```
+
+## Benefits of Fragments
+
+1. **Encapsulation**: Components declare exactly what data they need
+2. **Type Safety**: TypeScript types are automatically generated
+3. **Performance**: Relay optimizes queries by combining fragments
+4. **Maintainability**: Changing data requirements is localized to the component
+
+## Fragment Directives
+
+Relay supports several directives for conditional data fetching:
+
+```typescript
+graphql`
+  fragment UserProfile_user on User
+    @argumentDefinitions(
+      includeEmail: { type: "Boolean!", defaultValue: false }
+    ) {
+    id
+    name
+    email @include(if: $includeEmail)
+  }
+`
+```
+
+## Best Practices
+
+- Keep fragments focused on a single component's needs
+- Use meaningful fragment names: `ComponentName_propName`
+- Compose fragments rather than duplicating fields
+- Leverage data masking for better encapsulation
+
+## Try It Yourself
+
+Create a `PostPreview` component that:
+1. Takes a post fragment as a prop
+2. Displays the post title and excerpt
+3. Includes a fragment for the post author
+
+Continue to the next tutorial to learn about Queries!

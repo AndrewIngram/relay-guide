@@ -1,0 +1,255 @@
+# Queries and Data Fetching
+
+Learn how to fetch data from your GraphQL server using Relay queries in Next.js App Router.
+
+## Query Basics
+
+Queries are used to fetch data from your GraphQL server. In Relay, you use the `useLazyLoadQuery` hook for client components or `loadQuery` for server components.
+
+## Client-Side Queries
+
+For client components, use `useLazyLoadQuery`:
+
+```typescript
+'use client'
+
+import { graphql, useLazyLoadQuery } from 'react-relay'
+import type { PostsQuery } from './__generated__/PostsQuery.graphql'
+
+export default function PostsList() {
+  const data = useLazyLoadQuery<PostsQuery>(
+    graphql`
+      query PostsQuery {
+        posts {
+          id
+          title
+          content
+          author {
+            id
+            name
+          }
+        }
+      }
+    `,
+    {} // variables
+  )
+
+  return (
+    <div>
+      {data.posts.map(post => (
+        <article key={post.id}>
+          <h2>{post.title}</h2>
+          <p>By {post.author.name}</p>
+          <p>{post.content}</p>
+        </article>
+      ))}
+    </div>
+  )
+}
+```
+
+## Query Variables
+
+Pass variables to customize your queries:
+
+```typescript
+interface Props {
+  userId: string
+}
+
+export default function UserPosts({ userId }: Props) {
+  const data = useLazyLoadQuery(
+    graphql`
+      query UserPostsQuery($userId: ID!) {
+        user(id: $userId) {
+          id
+          name
+          posts {
+            id
+            title
+          }
+        }
+      }
+    `,
+    { userId } // variables
+  )
+
+  return (
+    <div>
+      <h1>{data.user.name}'s Posts</h1>
+      {data.user.posts.map(post => (
+        <div key={post.id}>{post.title}</div>
+      ))}
+    </div>
+  )
+}
+```
+
+## Server-Side Data Fetching
+
+With Next.js App Router, you can fetch data on the server:
+
+```typescript
+import { graphql } from 'relay-runtime'
+import { createServerEnvironment } from '@/lib/relay/serverEnvironment'
+import { fetchQuery } from 'relay-runtime'
+
+const PostQuery = graphql`
+  query PostPageQuery($id: ID!) {
+    post(id: $id) {
+      id
+      title
+      content
+      author {
+        name
+      }
+    }
+  }
+`
+
+export default async function PostPage({ params }: { params: { id: string } }) {
+  const environment = createServerEnvironment()
+  
+  const data = await fetchQuery(
+    environment,
+    PostQuery,
+    { id: params.id }
+  ).toPromise()
+
+  return (
+    <article>
+      <h1>{data.post.title}</h1>
+      <p>By {data.post.author.name}</p>
+      <div>{data.post.content}</div>
+    </article>
+  )
+}
+```
+
+## Query Fragments
+
+Combine queries with fragments for better composition:
+
+```typescript
+const PostsQuery = graphql`
+  query PostsListQuery {
+    posts {
+      id
+      ...PostCard_post
+    }
+  }
+`
+
+export default function PostsList() {
+  const data = useLazyLoadQuery(PostsQuery, {})
+
+  return (
+    <div className="grid gap-4">
+      {data.posts.map(post => (
+        <PostCard key={post.id} post={post} />
+      ))}
+    </div>
+  )
+}
+```
+
+## Suspense and Loading States
+
+Relay integrates with React Suspense for elegant loading states:
+
+```typescript
+import { Suspense } from 'react'
+
+export default function PostsPage() {
+  return (
+    <Suspense fallback={<LoadingSpinner />}>
+      <PostsList />
+    </Suspense>
+  )
+}
+
+function LoadingSpinner() {
+  return (
+    <div className="flex items-center justify-center p-8">
+      <div className="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full" />
+    </div>
+  )
+}
+```
+
+## Error Handling
+
+Handle errors gracefully with error boundaries:
+
+```typescript
+'use client'
+
+import { Component, ReactNode } from 'react'
+
+interface Props {
+  children: ReactNode
+}
+
+interface State {
+  hasError: boolean
+  error?: Error
+}
+
+export class QueryErrorBoundary extends Component<Props, State> {
+  state: State = { hasError: false }
+
+  static getDerivedStateFromError(error: Error): State {
+    return { hasError: true, error }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-4 bg-red-50 border border-red-200 rounded">
+          <h2 className="text-red-800 font-semibold">
+            Something went wrong
+          </h2>
+          <p className="text-red-600">{this.state.error?.message}</p>
+        </div>
+      )
+    }
+
+    return this.props.children
+  }
+}
+```
+
+## Query Preloading
+
+Improve performance by preloading queries:
+
+```typescript
+import { useQueryLoader } from 'react-relay'
+
+export default function PostsPageWithPreload() {
+  const [queryRef, loadQuery] = useQueryLoader(PostsQuery)
+
+  return (
+    <div>
+      <button onClick={() => loadQuery({})}>
+        Load Posts
+      </button>
+      {queryRef && (
+        <Suspense fallback="Loading...">
+          <PostsList queryRef={queryRef} />
+        </Suspense>
+      )}
+    </div>
+  )
+}
+```
+
+## Best Practices
+
+- Use Suspense boundaries for loading states
+- Implement error boundaries for error handling
+- Preload queries when navigation is predictable
+- Combine queries with fragments for reusability
+- Use server components when possible for better performance
+
+Continue to learn about Mutations in the next tutorial!

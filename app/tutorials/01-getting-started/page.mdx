@@ -1,0 +1,123 @@
+# Getting Started with Relay
+
+Welcome to your first Relay tutorial! In this guide, you'll learn the fundamentals of Relay and how it integrates with Next.js App Router.
+
+## What is Relay?
+
+Relay is a JavaScript framework for building data-driven React applications powered by GraphQL. It was developed by Facebook (now Meta) to solve the challenges of managing data in large-scale applications.
+
+### Key Features
+
+- **Declarative Data Fetching**: Components declare their data requirements using GraphQL fragments
+- **Automatic Optimizations**: Relay automatically batches and caches queries
+- **Type Safety**: Full TypeScript support with generated types from your GraphQL schema
+- **Colocation**: Data requirements live next to the components that use them
+
+## Setting Up Relay
+
+### Installation
+
+First, install the required packages:
+
+```bash
+npm install relay-runtime react-relay graphql
+npm install -D relay-compiler babel-plugin-relay
+```
+
+### Configuration
+
+Create a `relay.config.json` file in your project root:
+
+```json
+{
+  "src": ".",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "artifactDirectory": "./__generated__"
+}
+```
+
+### Next.js Integration
+
+Update your `next.config.mjs` to enable the Relay compiler:
+
+```javascript
+const nextConfig = {
+  compiler: {
+    relay: {
+      src: './',
+      language: 'typescript',
+      artifactDirectory: './__generated__',
+    },
+  },
+}
+```
+
+## Your First Query
+
+Here's a simple example of fetching data with Relay:
+
+```typescript
+import { graphql, useLazyLoadQuery } from 'react-relay'
+
+const UserQuery = graphql`
+  query UserQuery {
+    viewer {
+      id
+      name
+      email
+    }
+  }
+`
+
+export default function UserProfile() {
+  const data = useLazyLoadQuery(UserQuery, {})
+  
+  return (
+    <div>
+      <h1>{data.viewer.name}</h1>
+      <p>{data.viewer.email}</p>
+    </div>
+  )
+}
+```
+
+## Relay Environment
+
+The Relay Environment is a central store that manages data fetching and caching. You'll need to set it up once in your application:
+
+```typescript
+import { Environment, Network, RecordSource, Store } from 'relay-runtime'
+
+function createEnvironment() {
+  return new Environment({
+    network: Network.create(async (operation, variables) => {
+      const response = await fetch('/api/graphql', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          query: operation.text,
+          variables,
+        }),
+      })
+      return response.json()
+    }),
+    store: new Store(new RecordSource()),
+  })
+}
+
+export const environment = createEnvironment()
+```
+
+## Next Steps
+
+Now that you understand the basics, you're ready to dive deeper into Relay concepts:
+
+- Learn about **Fragments** for component-level data requirements
+- Explore **Queries** for fetching data from your GraphQL server
+- Discover **Mutations** for updating data
+- Master **Pagination** for handling large datasets
+
+Continue to the next tutorial to learn about Fragments!

@@ -1,0 +1,325 @@
+# Pagination Patterns
+
+Master cursor-based and offset pagination in Relay to efficiently handle large datasets.
+
+## Why Pagination?
+
+Pagination is essential when dealing with large lists of data. Relay provides powerful abstractions for implementing pagination with excellent performance and user experience.
+
+## Cursor-Based Pagination
+
+Relay's recommended approach uses the `@connection` directive and pagination hooks:
+
+```typescript
+'use client'
+
+import { graphql, usePaginationFragment } from 'react-relay'
+import type { PostsList_query$key } from './__generated__/PostsList_query.graphql'
+
+interface Props {
+  query: PostsList_query$key
+}
+
+export default function PostsList({ query }: Props) {
+  const {
+    data,
+    loadNext,
+    loadPrevious,
+    hasNext,
+    hasPrevious,
+    isLoadingNext,
+    isLoadingPrevious,
+  } = usePaginationFragment(
+    graphql`
+      fragment PostsList_query on Query
+      @refetchable(queryName: "PostsListPaginationQuery")
+      @argumentDefinitions(
+        count: { type: "Int", defaultValue: 10 }
+        cursor: { type: "String" }
+      ) {
+        posts(first: $count, after: $cursor)
+          @connection(key: "PostsList_posts") {
+          edges {
+            node {
+              id
+              title
+              content
+              author {
+                name
+              }
+            }
+          }
+        }
+      }
+    `,
+    query
+  )
+
+  return (
+    <div>
+      <div className="space-y-4">
+        {data.posts.edges.map(({ node }) => (
+          <article key={node.id} className="border rounded p-4">
+            <h2 className="text-xl font-bold">{node.title}</h2>
+            <p className="text-gray-600">By {node.author.name}</p>
+            <p className="mt-2">{node.content}</p>
+          </article>
+        ))}
+      </div>
+
+      <div className="flex gap-4 mt-6">
+        <button
+          onClick={() => loadPrevious(10)}
+          disabled={!hasPrevious || isLoadingPrevious}
+          className="px-4 py-2 bg-blue-600 text-white rounded disabled:bg-gray-400"
+        >
+          {isLoadingPrevious ? 'Loading...' : 'Previous'}
+        </button>
+        
+        <button
+          onClick={() => loadNext(10)}
+          disabled={!hasNext || isLoadingNext}
+          className="px-4 py-2 bg-blue-600 text-white rounded disabled:bg-gray-400"
+        >
+          {isLoadingNext ? 'Loading...' : 'Load More'}
+        </button>
+      </div>
+    </div>
+  )
+}
+```
+
+## Infinite Scroll
+
+Implement infinite scroll with Intersection Observer:
+
+```typescript
+import { useEffect, useRef } from 'react'
+
+export default function InfinitePostsList({ query }: Props) {
+  const { data, loadNext, hasNext, isLoadingNext } = usePaginationFragment(
+    PostsFragment,
+    query
+  )
+
+  const observerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNext && !isLoadingNext) {
+          loadNext(10)
+        }
+      },
+      { threshold: 0.5 }
+    )
+
+    if (observerRef.current) {
+      observer.observe(observerRef.current)
+    }
+
+    return () => observer.disconnect()
+  }, [hasNext, isLoadingNext, loadNext])
+
+  return (
+    <div>
+      {data.posts.edges.map(({ node }) => (
+        <PostCard key={node.id} post={node} />
+      ))}
+      
+      <div ref={observerRef} className="h-20 flex items-center justify-center">
+        {isLoadingNext && <LoadingSpinner />}
+      </div>
+    </div>
+  )
+}
+```
+
+## Bidirectional Pagination
+
+Support both forward and backward pagination:
+
+```typescript
+const PostsFragment = graphql`
+  fragment PostsList_query on Query
+  @refetchable(queryName: "PostsListRefetchQuery")
+  @argumentDefinitions(
+    first: { type: "Int" }
+    after: { type: "String" }
+    last: { type: "Int" }
+    before: { type: "String" }
+  ) {
+    posts(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+    ) @connection(key: "PostsList_posts") {
+      edges {
+        node {
+          id
+          title
+        }
+        cursor
+      }
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+    }
+  }
+`
+```
+
+## Filtering and Sorting
+
+Combine pagination with filters:
+
+```typescript
+const PostsWithFiltersFragment = graphql`
+  fragment PostsList_query on Query
+  @refetchable(queryName: "PostsListRefetchQuery")
+  @argumentDefinitions(
+    count: { type: "Int", defaultValue: 10 }
+    cursor: { type: "String" }
+    orderBy: { type: "PostOrder", defaultValue: CREATED_DESC }
+    authorId: { type: "ID" }
+  ) {
+    posts(
+      first: $count
+      after: $cursor
+      orderBy: $orderBy
+      authorId: $authorId
+    ) @connection(key: "PostsList_posts") {
+      edges {
+        node {
+          id
+          title
+        }
+      }
+    }
+  }
+`
+
+function PostsWithFilter({ query }: Props) {
+  const { data, refetch } = usePaginationFragment(
+    PostsWithFiltersFragment,
+    query
+  )
+
+  const handleFilter = (authorId: string) => {
+    refetch(
+      { authorId, count: 10, cursor: null },
+      { fetchPolicy: 'store-and-network' }
+    )
+  }
+
+  return (
+    <div>
+      <FilterControls onFilterChange={handleFilter} />
+      <PostsList posts={data.posts} />
+    </div>
+  )
+}
+```
+
+## Optimizing Performance
+
+Use fragments to optimize what data is fetched:
+
+```typescript
+const PostPreview = graphql`
+  fragment PostPreview_post on Post {
+    id
+    title
+    excerpt
+    author {
+      name
+    }
+  }
+`
+
+// Only fetch full content when needed
+const PostDetail = graphql`
+  fragment PostDetail_post on Post {
+    ...PostPreview_post
+    content
+    createdAt
+    updatedAt
+    comments {
+      id
+      text
+    }
+  }
+`
+```
+
+## Pagination Best Practices
+
+1. **Start Small**: Begin with a reasonable page size (10-25 items)
+2. **Use Connections**: Always use `@connection` directive for paginated lists
+3. **Loading States**: Show clear loading indicators during pagination
+4. **Error Handling**: Handle network errors gracefully
+5. **Scroll Position**: Preserve scroll position when navigating back
+6. **Empty States**: Show helpful messages when no data exists
+
+## Common Patterns
+
+### Load More Button
+
+```typescript
+<button
+  onClick={() => loadNext(10)}
+  disabled={!hasNext}
+  className="w-full py-2 border rounded hover:bg-gray-50"
+>
+  {hasNext ? 'Load More' : 'No More Posts'}
+</button>
+```
+
+### Page Numbers
+
+```typescript
+const [currentPage, setCurrentPage] = useState(1)
+
+const goToPage = (page: number) => {
+  const cursor = calculateCursor(page, pageSize)
+  refetch({ count: pageSize, cursor })
+  setCurrentPage(page)
+}
+```
+
+### Search with Pagination
+
+```typescript
+const [searchQuery, setSearchQuery] = useState('')
+
+const handleSearch = (query: string) => {
+  setSearchQuery(query)
+  refetch({
+    search: query,
+    count: 10,
+    cursor: null
+  })
+}
+```
+
+## Conclusion
+
+You've now learned the core concepts of Relay:
+- **Getting Started**: Setting up Relay with Next.js
+- **Fragments**: Composable data requirements
+- **Queries**: Fetching data from your server
+- **Mutations**: Modifying data with optimistic updates
+- **Pagination**: Handling large datasets efficiently
+
+Relay provides a robust foundation for building scalable GraphQL applications. Continue exploring the official Relay documentation for advanced topics like subscriptions, deferred queries, and more!
+
+## Additional Resources
+
+- [Relay Documentation](https://relay.dev)
+- [GraphQL Specification](https://graphql.org)
+- [Next.js App Router](https://nextjs.org/docs/app)
+- [React Suspense](https://react.dev/reference/react/Suspense)

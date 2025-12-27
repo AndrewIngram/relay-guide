@@ -1,0 +1,290 @@
+# Mutations and Updates
+
+Learn how to modify data on your GraphQL server using Relay mutations, including optimistic updates and cache management.
+
+## What are Mutations?
+
+Mutations allow you to create, update, or delete data on your server. Relay provides powerful tools for managing mutations and keeping your UI in sync with server state.
+
+## Basic Mutation
+
+Here's a simple mutation to create a new post:
+
+```typescript
+'use client'
+
+import { graphql, useMutation } from 'react-relay'
+import { useState } from 'react'
+import type { CreatePostMutation } from './__generated__/CreatePostMutation.graphql'
+
+const CreatePostMutationGraphQL = graphql`
+  mutation CreatePostMutation($input: CreatePostInput!) {
+    createPost(input: $input) {
+      post {
+        id
+        title
+        content
+        createdAt
+      }
+    }
+  }
+`
+
+export default function CreatePostForm() {
+  const [title, setTitle] = useState('')
+  const [content, setContent] = useState('')
+  const [commit, isInFlight] = useMutation<CreatePostMutation>(
+    CreatePostMutationGraphQL
+  )
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    
+    commit({
+      variables: {
+        input: { title, content }
+      },
+      onCompleted: () => {
+        setTitle('')
+        setContent('')
+        alert('Post created!')
+      },
+      onError: (error) => {
+        console.error('Error creating post:', error)
+      }
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Post title"
+        className="w-full p-2 border rounded"
+        disabled={isInFlight}
+      />
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder="Post content"
+        className="w-full p-2 border rounded h-32"
+        disabled={isInFlight}
+      />
+      <button
+        type="submit"
+        disabled={isInFlight}
+        className="bg-blue-600 text-white px-4 py-2 rounded disabled:bg-gray-400"
+      >
+        {isInFlight ? 'Creating...' : 'Create Post'}
+      </button>
+    </form>
+  )
+}
+```
+
+## Optimistic Updates
+
+Provide instant feedback by updating the UI before the server responds:
+
+```typescript
+const [commit] = useMutation(UpdatePostMutation)
+
+const updatePost = (postId: string, newTitle: string) => {
+  commit({
+    variables: {
+      input: { id: postId, title: newTitle }
+    },
+    optimisticResponse: {
+      updatePost: {
+        post: {
+          id: postId,
+          title: newTitle,
+          // Include other required fields
+        }
+      }
+    }
+  })
+}
+```
+
+## Updating the Store
+
+Manually update Relay's cache after a mutation:
+
+```typescript
+commit({
+  variables: { input: { title, content } },
+  updater: (store) => {
+    const payload = store.getRootField('createPost')
+    const newPost = payload.getLinkedRecord('post')
+    
+    // Add the new post to the posts connection
+    const root = store.getRoot()
+    const posts = root.getLinkedRecords('posts') || []
+    root.setLinkedRecords([newPost, ...posts], 'posts')
+  }
+})
+```
+
+## Delete Mutation
+
+Handle deletions with cache cleanup:
+
+```typescript
+const DeletePostMutation = graphql`
+  mutation DeletePostMutation($input: DeletePostInput!) {
+    deletePost(input: $input) {
+      deletedPostId
+    }
+  }
+`
+
+function DeletePostButton({ postId }: { postId: string }) {
+  const [commit, isInFlight] = useMutation(DeletePostMutation)
+
+  const handleDelete = () => {
+    commit({
+      variables: {
+        input: { id: postId }
+      },
+      updater: (store) => {
+        // Remove the deleted post from the cache
+        store.delete(postId)
+      },
+      optimisticUpdater: (store) => {
+        // Immediately remove from UI
+        store.delete(postId)
+      }
+    })
+  }
+
+  return (
+    <button
+      onClick={handleDelete}
+      disabled={isInFlight}
+      className="text-red-600 hover:text-red-800"
+    >
+      {isInFlight ? 'Deleting...' : 'Delete'}
+    </button>
+  )
+}
+```
+
+## Connection Updates
+
+When working with connections (lists), use `@appendNode` and `@prependNode`:
+
+```typescript
+const CreatePostMutation = graphql`
+  mutation CreatePostMutation($input: CreatePostInput!, $connections: [ID!]!) {
+    createPost(input: $input) {
+      post @prependNode(connections: $connections, edgeTypeName: "PostEdge") {
+        id
+        title
+        content
+        createdAt
+      }
+    }
+  }
+`
+
+// In your component:
+const connectionID = ConnectionHandler.getConnectionID(
+  'client:root',
+  'PostsList_posts'
+)
+
+commit({
+  variables: {
+    input: { title, content },
+    connections: [connectionID]
+  }
+})
+```
+
+## Error Handling
+
+Handle mutation errors gracefully:
+
+```typescript
+function CreatePostForm() {
+  const [error, setError] = useState<string | null>(null)
+  const [commit, isInFlight] = useMutation(CreatePostMutation)
+
+  const handleSubmit = (data: FormData) => {
+    setError(null)
+    
+    commit({
+      variables: { input: data },
+      onCompleted: (response, errors) => {
+        if (errors) {
+          setError(errors[0].message)
+          return
+        }
+        // Success!
+      },
+      onError: (error) => {
+        setError(error.message)
+      }
+    })
+  }
+
+  return (
+    <div>
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded mb-4">
+          {error}
+        </div>
+      )}
+      {/* Form fields */}
+    </div>
+  )
+}
+```
+
+## Mutation Composition
+
+Combine multiple mutations:
+
+```typescript
+function PostActions({ postId }: { postId: string }) {
+  const [updatePost] = useMutation(UpdatePostMutation)
+  const [deletePost] = useMutation(DeletePostMutation)
+
+  const publishPost = () => {
+    updatePost({
+      variables: {
+        input: { id: postId, published: true }
+      }
+    })
+  }
+
+  const removePost = () => {
+    if (confirm('Are you sure?')) {
+      deletePost({
+        variables: { input: { id: postId } }
+      })
+    }
+  }
+
+  return (
+    <div className="space-x-2">
+      <button onClick={publishPost}>Publish</button>
+      <button onClick={removePost}>Delete</button>
+    </div>
+  )
+}
+```
+
+## Best Practices
+
+- Always provide optimistic responses for better UX
+- Handle errors and show meaningful feedback
+- Update the store correctly to keep UI in sync
+- Use `@appendNode`/`@prependNode` for list updates
+- Test mutations thoroughly, including error cases
+- Consider using confirmation dialogs for destructive actions
+
+Learn about Pagination in the next tutorial!
